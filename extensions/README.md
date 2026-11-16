@@ -17,8 +17,4 @@
 
 ## 验证
 
-当前仓库没有单元测试；修改后至少执行：
-
-```bash
-npm run lint
-```
+验证入口见仓库根 `AGENTS.md` 的「验证」一节：`bash tests/scenarios.bash.sh` 与 `bun tests/logic.test.ts`。本文件不另定验证命令。

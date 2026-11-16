@@ -14,11 +14,11 @@ pi-key-pool/
 ├── keys.example.json         # keys.json 示例
 ├── pool-config.example.json  # pool-config.json 示例
 ├── package.json              # npm/pi package manifest
-├── .npmignore                # 发包排除规则；.doc/ 不参与发包
+├── .npmignore                # 发包排除规则；文档目录不参与发包
 ├── README.md                 # 用户说明
-└── .doc/
-    ├── PROJECT_STRUCTURE.md  # 本文件
-    └── REPAIR_REPORT.md      # 本次修复报告
+└── doc/
+    ├── README.md              # 文档入口
+    └── references/            # 来源、验证与历史材料（含本文件）
 ```
 
 ## 运行时目录
@@ -60,4 +60,4 @@ extension 启动后会使用：
 
 ## 发包说明
 
-`.npmignore` 已显式排除 `.doc/`，因此本目录只作为本地维护文档，不参与 npm 包发布。
+`.npmignore` 已排除文档目录（当时规则排除的是 `.doc/`，现为 `doc/`），因此本文件所在的 `doc/references/` 只作为历史维护材料，不参与 npm 包发布。

@@ -19,6 +19,8 @@
 - `npm pack --dry-run --json` ✅
 - `.doc/` 未进入 tarball ✅
 
+> 本文件已从 `.doc/` 移到 `doc/references/`，以上检查记录保留当时路径。
+
 ### 产物内容
 
 - `LICENSE`

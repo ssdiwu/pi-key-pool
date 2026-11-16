@@ -7,8 +7,8 @@ pool-config.json
 
 # Development / local documentation
 .gitignore
-.doc/
-.dteam/
+doc/
+.artifacts/
 *.tgz
 *.md
 !README.md

@@ -322,10 +322,15 @@ Each type has independent cooldown and behavior. Network errors never trigger ke
 📦 pi-key-pool/                    # npm package (git repo)
 ├── package.json                   # pi.extensions → "./extensions/index.ts"
 ├── extensions/
-│   └── index.ts                   # Extension code (~600 lines)
+│   ├── index.ts                   # Extension code
+│   └── README.md                  # Extension directory notes
+├── get-current-key.sh             # Dynamic apiKey script (deployed at runtime)
 ├── keys.example.json              # Key pool template
 ├── pool-config.example.json       # Config template
-├── .npmignore                     # Exclude runtime data from npm
+├── tests/                         # Integration and unit tests
+├── CHANGELOG.md                   # Version history
+├── .npmignore                     # Exclude runtime data and docs from npm
+├── doc/                           # Doc entry and historical references (not shipped)
 └── README.md                      # This file
 
 📂 ~/.pi/agent/key-pool/           # Runtime (auto-created)
