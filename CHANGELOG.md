@@ -1,106 +1,113 @@
 # Changelog
 
-所有版本变更记录在案。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
-版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
+This project follows the basic format of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). For tagged releases, use the version from the Git tag. The tagged release is maintained by the release owner in this English `CHANGELOG.md`; daily user-perceivable changes are recorded in the Chinese `CHANGELOG-zh.md` in this repository. Both files contain user-perceivable facts only and ship in the npm package.
+
+For new releases, use headings in the format `## [x.y.z] - YYYY-MM-DD`. When an entry can be linked unambiguously to a GitHub issue, append `(#xx)`. Historical entries keep their original heading format.
 
 ## [Unreleased]
+
+## [0.3.3] - 2026-11-25
+
+### Changed
+
+- Includes English and Chinese usage guides and release notes for Pi 1.6.0 users.
 
 ## [0.3.2] - 2026-06-02
 
 ### Fixed
-- **切 key 状态信息不再注入到 LLM 上下文**：原 `turn_end` 错误处理用
-  `pi.sendMessage({ customType: "key-pool", content: "⚠️ #1 [quota]..." })` 推送切 key 状态。
-  pi-coding-agent 的 `sendCustomMessage` 实现会把 custom_message 推入
-  `agent.state.messages`，导致 AI 下一轮看到 "key-pool: switched key #1 → #2" 这种
-  消息并可能误以为用户要它切模型。改为 `ctx.ui.notify(...)` 纯 UI 通知，不进 LLM 上下文。
+- **Key-switch status is no longer injected into LLM context**: the old `turn_end` error handler pushed key-switch status with
+  `pi.sendMessage({ customType: "key-pool", content: "⚠️ #1 [quota]..." })`.
+  pi-coding-agent's `sendCustomMessage` implementation pushes custom_message into
+  `agent.state.messages`, so the AI could see a message like "key-pool: switched key #1 → #2" on the next
+  turn and mistakenly think the user wanted it to switch models. This is now a UI-only `ctx.ui.notify(...)` notification that never enters the LLM context.
 
 ### Added
-- **回归测试** `tests/no-leak-to-llm.test.ts`：静态检查 `pi.sendMessage` 调用数
-  必须为 0；`pi.sendUserMessage` 传原始用户内容。
+- **Regression test** `tests/no-leak-to-llm.test.ts`: statically asserts that the number of `pi.sendMessage` calls
+  must be 0 and that `pi.sendUserMessage` passes the original user content.
 
 ## [0.3.1] - 2026-06-02
 
 ### Fixed
-- **同步仓库根目录的 get-current-key.sh**：0.3.0 漏改了仓库根目录的独立脚本文件
-  （不是从 extensions/index.ts 里的 GET_CURRENT_KEY_SCRIPT 字符串部署出来的）。
-  后续 build agent 应在改动 GET_CURRENT_KEY_SCRIPT 字符串时同步更新根目录的
-  get-current-key.sh。
-- **老扁平 assignments 不再阻塞新分配**：0.3.0 在 bash 脚本 available 列表计算时把
-  老扁平格式的 assignments（顶层 key 是 sessionId 而非 provider）当成了"已占用"，
-  导致用户从 0.2.4 升级时残留的扁平 assignments 阻塞所有新 session 选 key，
-  报 "all keys are cooling"。getProviderAssignments() 已经把老扁平格式视为空，
-  bash 脚本不该再用它们当 taken 约束。
+- **Synced the repo-root `get-current-key.sh`**: 0.3.0 missed the standalone script at the repository root
+  (it is not deployed from the `GET_CURRENT_KEY_SCRIPT` string in `extensions/index.ts`).
+  Future build agents should update the root `get-current-key.sh` whenever they change the
+  `GET_CURRENT_KEY_SCRIPT` string.
+- **Legacy flat `assignments` no longer block new allocations**: 0.3.0 treated legacy flat-format assignments
+  (top-level keys are sessionId rather than provider) as "taken" when computing the bash script's available list,
+  so leftover flat assignments from users upgrading from 0.2.4 blocked key selection for every new session,
+  reporting "all keys are cooling". `getProviderAssignments()` already treats the legacy flat format as empty,
+  and the bash script should not use them as taken constraints either.
 
 ## [0.3.0] - 2026-06-02
 
 ### Changed
-- **按需分配 + provider 白名单**：session_start 不再预先分配 key，改为在 `model_select` 事件中
-  按需建立 session → provider 绑定。`turn_end` 错误处理加 provider 白名单判断：当前
-  `ctx.model.provider` 不在 `keys.json` 登记的 provider 集合中时直接 `return`，不切 key、不重试、
-  不发 key-pool 通知。
+- **On-demand allocation + provider allowlist**: `session_start` no longer pre-allocates keys; session → provider bindings are now
+  established on demand in the `model_select` event. `turn_end` error handling now checks a provider allowlist: if the current
+  `ctx.model.provider` is not in the set of providers registered in `keys.json`, it returns immediately without switching keys, retrying,
+  or sending a key-pool notification.
 
 ### Fixed
-- **错误接管越权**：当 session 使用非 managed provider（如 zai/GLM、openai-codex）返回 429 时，
-  key-pool 之前会误以为是它管理的 key 出问题，错误地切 key、重试、熔断，导致用户看到
-  "consecutive 429/quota errors; auto retry stopped" 等与实际错误无关的提示。现在 zai 等
-  单 key provider 的 429 错误会原样上抛给用户，key-pool 不再接管。
+- **Out-of-scope error handling**: when a session using a non-managed provider (such as zai/GLM or openai-codex) returned 429,
+  key-pool wrongly assumed one of its managed keys was at fault and switched keys, retried, and tripped the circuit breaker, causing users to see
+  "consecutive 429/quota errors; auto retry stopped" and other messages unrelated to the actual error. 429 errors from
+  single-key providers such as zai now propagate to the user unchanged, with no key-pool intervention.
 
 ### Added
-- **bash 脚本支持按 provider 选 key**：读取新增的 `PI_KEY_POOL_PROVIDER` 环境变量，从该 provider
-  的 key 子集中分配；未设置时 fallback 到 keys.json 第一个带 provider 的 key。
-- **`autoConfigureModelsJson` 遍历所有 managed provider**：之前只注入 `keys[0].provider` 的
-  bash 脚本，现在 keys.json 中所有出现过的 provider 都会被注入。
-- **`.key-state` 按 provider 分桶**：`assignments: { [provider]: { [sessionId]: { keyIndex, since } } }`，
-  老的扁平格式仍可读取（向后兼容），首次 model_select 后自动写入新格式。
-- **集成测试** `tests/scenarios.bash.sh` 和 **单元测试** `tests/logic.test.ts`，覆盖 9 个 GWT
-  验收场景 + 11 个 provider 分桶边界用例。
+- **Provider-specific key selection in the bash script**: reads the new `PI_KEY_POOL_PROVIDER` environment variable and allocates from that provider's
+  key subset; when unset, falls back to the first key in `keys.json` that has a provider.
+- **`autoConfigureModelsJson` iterates over all managed providers**: previously only `keys[0].provider` was injected into the
+  bash script; now every provider appearing in `keys.json` is injected.
+- **`.key-state` is bucketed by provider**: `assignments: { [provider]: { [sessionId]: { keyIndex, since } } }`;
+  the legacy flat format remains readable (backward compatible), and the new format is written automatically after the first `model_select`.
+- **Integration tests** `tests/scenarios.bash.sh` and **unit tests** `tests/logic.test.ts`, covering 9 GWT
+  acceptance scenarios + 11 provider-bucketing edge cases.
 
 ## [0.2.4] - 2026-06-01
 
 ### Fixed
-- **MODELS_FILE 路径错位**：扩展把 `!bash` 注入写到了 `~/.pi/models.json`，但 pi 实际读取的是
-  `~/.pi/agent/models.json`（见 pi 官方 `docs/models.md`）。该 bug 导致之前所有版本的 key 池运行时
-  逻辑（session 绑定、cooldown、自动切换、熔断）对当前 pi 完全无效。修复后 0.2.3 之前已发布版本
-  受影响用户请升级到 0.2.4。
+- **Wrong `MODELS_FILE` path**: the extension wrote its `!bash` injection to `~/.pi/models.json`, but Pi actually reads
+  `~/.pi/agent/models.json` (see Pi's official `docs/models.md`). This bug made all earlier versions' key-pool runtime
+  logic (session binding, cooldown, automatic switching, circuit breaking) completely ineffective on current Pi. After the fix, affected users
+  on releases before 0.2.3 should upgrade to 0.2.4.
 
 ## [0.2.3] - 2026-05-31
 
 ### Fixed
-- **熔断 Key 池连续限流重试**：连续触发 429 / quota 错误时停止自动重发，避免无限循环消耗用户
-  上下文与配额。
+- **Circuit-break repeated key-pool retry loops**: automatic resends now stop after consecutive 429 / quota errors, avoiding an infinite loop that consumed the user's
+  context and quota.
 
 ## [0.2.2] - 2026-05-31
 
 ### Changed
-- 发版流程调整（npm publish 触发点修正）。
+- Adjusted the release process (corrected the `npm publish` trigger point).
 
 ## [0.2.1] - 2026-05-31
 
 ### Fixed
-- 完善 key-pool 发包与重试逻辑。
+- Improved key-pool packaging and retry logic.
 
 ## [0.2.0] - 2026-05-30
 
 ### Added
-- **Session 绑定**：每个 session 独占一个 key，并行 session 自动使用不同 key。
-- **启动时自动迁移 config**：旧版 `pool-config.json` 字段在加载时自动补齐。
-- **Cooldown recovery**：失败 key 带时间戳标记，到期自动恢复，无需手动 reset。
-- **Auto provider detection**：从 `keys.json` 的 `provider` 字段自动识别 pi provider，
-  自动配置 `models.json`。
-- **错误分类**：3 档独立策略 — `capacity` (30s) / `quota` (5min) / `network` (不切)。
-- **智能重试**：失败时切换 key 并自动重发上一条用户消息。
+- **Session binding**: each session exclusively owns a key, and parallel sessions automatically use different keys.
+- **Automatic config migration at startup**: legacy `pool-config.json` fields are filled in automatically on load.
+- **Cooldown recovery**: failed keys are marked with a timestamp and recover automatically when it expires, with no manual reset needed.
+- **Auto provider detection**: detects Pi providers from the `provider` field in `keys.json` and configures
+  `models.json` automatically.
+- **Error classification**: three independent policies — `capacity` (30s) / `quota` (5min) / `network` (no key switch).
+- **Smart retry**: switches keys on failure and automatically resends the last user message.
 
 ## [0.1.0] - 2026-05-29
 
 ### Added
-- **首次发布（v2 初始版本）**：
-  - 重构到运行时目录 `~/.pi/agent/key-pool/`
-  - `api-keys.txt` → `keys.json` 数据格式迁移 + 首次加载自动 init
-  - `get-current-key.sh` 注入脚本
-  - `/pool-status` 命令
-  - Debug 模式（写入 `.key-state`）
-  - Zombie session 清理（TTL 1h）
-  - README + npm 发包就绪
+- **First release (initial v2 version)**:
+  - Moved to the runtime directory `~/.pi/agent/key-pool/`
+  - `api-keys.txt` → `keys.json` data-format migration + automatic init on first load
+  - `get-current-key.sh` injection script
+  - `/pool-status` command
+  - Debug mode (writes `.key-state`)
+  - Zombie session cleanup (TTL 1h)
+  - README + npm release readiness
 
 [Unreleased]: https://github.com/ssdiwu/pi-key-pool/compare/v0.2.4...HEAD
 [0.2.4]: https://github.com/ssdiwu/pi-key-pool/compare/v0.2.3...v0.2.4

@@ -1,5 +1,7 @@
 # pi-key-pool
 
+English | [简体中文](./README-zh.md)
+
 > API Key Pool Manager for [pi](https://github.com/earendil-works/pi) — session-based rotation, cooldown recovery, smart retry, and error classification.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
@@ -94,33 +96,33 @@ Retry: 0/3 | Debug: OFF
 Cooldowns: capacity=30s, quota=300s, network=off
 ```
 
-## Provider 静态配置（归 auth.json 管，不是 keys.json）
+## Provider Static Configuration (owned by `auth.json`, not `keys.json`)
 
-keys.json 只负责**「哪个 Provider 用哪些 key 轮换」**——key 字符串、provider 名、label。
+`keys.json` is responsible for exactly one thing: **which keys a Provider rotates through** — the key string, the provider name, and the label.
 
-**Provider 静态配置**（endpoint / region / cache TTL / proxy / 自定义 header）一律放在 pi 的 `auth.json` 对应 entry 的 `env` 字段里，**不要**放进 keys.json，也**不要**写在 shell 环境里。
+**Provider static configuration** (endpoint / region / cache TTL / proxy / custom headers) always belongs in the `env` field of the matching `auth.json` entry — **not** in `keys.json`, and **not** in the shell environment.
 
-> 原理（pi 0.79.5+）：`auth.json` 里 api_key entry 的 `env` 会由 pi 主进程读取并通过 `getProviderEnv(provider)` 传给 Provider SDK，参与 HTTP 请求构造（拼 baseUrl、注入 cache header 等）。env 按 **Provider 名**索引，跟 pool 切换哪个 key 字符串完全无关，自动跟随。
+> Why (pi 0.79.5+): the `env` of an `api_key` entry in `auth.json` is read by the pi main process and passed to the Provider SDK through `getProviderEnv(provider)`, where it takes part in building the HTTP request (composing the baseUrl, injecting cache headers, etc.). `env` is indexed **by Provider name** and has nothing to do with which key string the pool happens to be rotating; it follows automatically.
 
-### 适用场景
+### Applicable scenarios
 
-| 场景 | 放哪里 | 示例 env key |
-|------|--------|--------------|
-| Cloudflare AI Gateway 账户/网关 | `auth.json` | `CLOUDFLARE_ACCOUNT_ID`、`CLOUDFLARE_GATEWAY_ID` |
+| Scenario | Where it goes | Example env key |
+|----------|---------------|-----------------|
+| Cloudflare AI Gateway account / gateway | `auth.json` | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_GATEWAY_ID` |
 | Azure OpenAI deployment | `auth.json` | `AZURE_OPENAI_ENDPOINT` |
-| Google Vertex region/project | `auth.json` | `GOOGLE_VERTEX_PROJECT`、`GOOGLE_VERTEX_REGION` |
+| Google Vertex region/project | `auth.json` | `GOOGLE_VERTEX_PROJECT`, `GOOGLE_VERTEX_REGION` |
 | Amazon Bedrock region | `auth.json` | `AWS_REGION` |
-| 缓存保留 / proxy | `auth.json` | 按 Provider SDK 文档 |
-| **多 key 轮换 / 冷却 / 自动重试** | `keys.json` | — |
+| Cache retention / proxy | `auth.json` | Per the Provider SDK documentation |
+| **Multi-key rotation / cooldown / auto-retry** | `keys.json` | — |
 
-### 示例：双文件分工
+### Example: division of labour between the two files
 
 ```jsonc
-// ~/.pi/agent/auth.json — Provider 静态配置（每 Provider 一条 entry）
+// ~/.pi/agent/auth.json — Provider static configuration (one entry per Provider)
 {
   "cloudflare-ai-gateway": {
     "type": "api_key",
-    "key": "placeholder-injected-by-pool",  // 占位，真值由 pool 在运行时注入
+    "key": "placeholder-injected-by-pool",  // placeholder; the real value is injected by the pool at runtime
     "env": {
       "CLOUDFLARE_ACCOUNT_ID": "acct-abc",
       "CLOUDFLARE_GATEWAY_ID": "gw-xyz"
@@ -130,7 +132,7 @@ keys.json 只负责**「哪个 Provider 用哪些 key 轮换」**——key 字�
 ```
 
 ```jsonc
-// ~/.pi/agent/key-pool/keys.json — pool 池子（只放 key/provider/label）
+// ~/.pi/agent/key-pool/keys.json — the pool itself (only key/provider/label)
 {
   "keys": [
     { "key": "tp-real-key-1", "provider": "cloudflare-ai-gateway", "label": "primary" },
@@ -139,15 +141,15 @@ keys.json 只负责**「哪个 Provider 用哪些 key 轮换」**——key 字�
 }
 ```
 
-### 为什么 env 不归 keys.json
+### Why `env` does not belong to `keys.json`
 
-- keys.json 是 pool 自己的状态文件，env 跟着 pool 走没意义
-- env 是 per-Provider 的，pool 切换 key 时 env 应该**恒定跟随** Provider，不该被 pool 干扰
-- 让两个文件各管一件事，避免「env 在 keys.json 改了但 pi 没读到」的坑
+- `keys.json` is the pool's own state file; `env` travelling with the pool makes no sense.
+- `env` is per-Provider; when the pool switches the key string, `env` should **always follow the Provider** and must not be disturbed by the pool.
+- Keeping the two files on separate responsibilities avoids the trap of "you changed `env` in `keys.json` but pi never read it".
 
-### 边界：bash 子进程看不到 env
+### Boundary: the bash subprocess cannot see `env`
 
-pool 的 `get-current-key.sh` 是被 pi 用 `execSync` 调起的，**不会**继承 `auth.json` 的 env。如果你想根据 auth.json 的 env 做不同分支——做不到，请走 `process.env` 或重新设计。
+The pool's `get-current-key.sh` is launched by pi through `execSync` and therefore **does not** inherit the `env` from `auth.json`. If you want different branches depending on the `auth.json` `env`, that is not possible — use `process.env` or redesign instead.
 
 ## How It Works
 
@@ -328,10 +330,11 @@ Each type has independent cooldown and behavior. Network errors never trigger ke
 ├── keys.example.json              # Key pool template
 ├── pool-config.example.json       # Config template
 ├── tests/                         # Integration and unit tests
-├── CHANGELOG.md                   # Version history
+├── CHANGELOG.md                   # Version history (English)
+├── README.md                      # This file (English)
+├── README-zh.md                   # Chinese counterpart of this file
 ├── .npmignore                     # Exclude runtime data and docs from npm
-├── doc/                           # Doc entry and historical references (not shipped)
-└── README.md                      # This file
+└── doc/                           # Doc entry and historical references (not shipped)
 
 📂 ~/.pi/agent/key-pool/           # Runtime (auto-created)
 ├── keys.json                     # Your actual keys
@@ -352,13 +355,13 @@ Instead, we use `!bash get-current-key.sh` in `models.json`'s `apiKey` field. Th
 
 ### Why doesn't keys.json have an `env` field?
 
-Provider 静态配置（endpoint / region / cache TTL / proxy / 自定义 header）归 `auth.json` 的 `env` 字段管，**不归 keys.json 管**。三个原因：
+Provider static configuration (endpoint / region / cache TTL / proxy / custom headers) is owned by the `env` field of `auth.json`, **not** by `keys.json`. Three reasons:
 
-1. **接缝不同**：pi 的 auth.json 是按 Provider 名索引（每 Provider 一条 entry），pool 的 keys.json 是同 Provider 多 key 池子。两边关注点不同，硬合并只会让一边退化。
-2. **env 是 per-Provider 的**（pi 0.79.5+ `getProviderEnv(provider)` 按 provider 名取），pool 切换 key 字符串时 env 应恒定跟随 Provider，不该被 pool 干扰。
-3. **bash 子进程拿不到**：pool 的 `!bash` 是被 `execSync` 调起的，看不到 auth.json 的 env；即使在 keys.json 里加 env 字段也传不到 SDK，反而误导用户。
+1. **The seam is different**: pi's `auth.json` is indexed by Provider name (one entry per Provider), while the pool's `keys.json` is a multi-key pool for the same Provider. The two have different concerns; forcing them together only degrades one of them.
+2. **`env` is per-Provider** (pi 0.79.5+ `getProviderEnv(provider)` looks it up by provider name). When the pool switches the key string, `env` should always follow the Provider and must not be disturbed by the pool.
+3. **The bash subprocess cannot reach it**: the pool's `!bash` is launched by `execSync` and cannot see the `auth.json` `env`; even if `keys.json` had an `env` field it would never reach the SDK, and it would mislead users.
 
-分工：`keys.json` 管 key 字符串 + provider + label，`auth.json` 管 Provider 静态配置。详见上文「Provider 静态配置」一节。
+Division of labour: `keys.json` owns the key string + provider + label, `auth.json` owns Provider static configuration. See the "Provider Static Configuration" section above.
 
 ### Why session-based binding (not rotation)?
 
@@ -420,6 +423,29 @@ bun tests/logic.test.ts
 ```
 
 Tests use a temporary `keys.json` / `.key-state` under `$PI_KEY_POOL_TEST_DIR` (default `/tmp/key-pool-test`) so they never touch your real `~/.pi/agent/key-pool`.
+
+The repository has **no unified `npm test` script** — the two commands above are the actual verification entry points. Do not report an npm test status that was never run.
+
+## Documentation and Core Contracts
+
+| Entry point | What it answers |
+|-------------|-----------------|
+| [`AGENTS.md`](./AGENTS.md) | Agent boundary: key safety, single-source-of-truth state model, verification entry points, doc and Git rules |
+| [`extensions/README.md`](./extensions/README.md) | Extension directory responsibilities and runtime files under `~/.pi/agent/key-pool/` |
+| [`doc/README.md`](./doc/README.md) | Documentation navigation: current bodies, decisions, evidence and history |
+| [`doc/references/`](./doc/references/) | Source, verification and historical material — not current authority |
+| [`CHANGELOG.md`](./CHANGELOG.md) | Released version history (English) |
+
+Contract-critical behavior (config schema, error classification, state transitions, commands) lives in this README and the implementation; the security boundary lives in `AGENTS.md`.
+
+## Contributing
+
+PRs and issues are welcome.
+
+- This README has two language versions: [`README.md`](./README.md) (English) and [`README-zh.md`](./README-zh.md) (Chinese). Change both in the same commit; the two must stay semantically in sync.
+- The contribution and collaboration rules are in [`AGENTS.md`](./AGENTS.md) and [`doc/README.md`](./doc/README.md).
+- Daily changelog entries are kept in Chinese in [`CHANGELOG-zh.md`](./CHANGELOG-zh.md) in this repository; the English [`CHANGELOG.md`](./CHANGELOG.md) is updated per version at release time with the same user-perceivable facts. Both changelogs and both READMEs ship in the npm package.
+- Do not commit, push, tag or `npm publish` without explicit approval from the maintainer.
 
 ## License
 

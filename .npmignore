@@ -12,6 +12,9 @@ doc/
 *.tgz
 *.md
 !README.md
+!README-zh.md
+!CHANGELOG.md
+!CHANGELOG-zh.md
 
 # OS
 .DS_Store
