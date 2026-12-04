@@ -4,7 +4,9 @@ This project follows the basic format of [Keep a Changelog](https://keepachangel
 
 For new releases, use headings in the format `## [x.y.z] - YYYY-MM-DD`. When an entry can be linked unambiguously to a GitHub issue, append `(#xx)`. Historical entries keep their original heading format.
 
-## [Unreleased]
+## [0.4.0] - 2026-12-04
+
+- The key pool and the current-key helper follow Pi's agent directory. The directory is resolved against the current agent directory on every read and write, so starting with `--agent-dir` or switching the directory in the middle of a session both take effect (previously it was cached when the extension loaded, and `--agent-dir` fell back to `~/.pi/agent`). `PI_KEY_POOL_DIR` can name the pool directory on its own; the `~/` prefix is supported, relative paths should be avoided (the helper resolves them against the `PWD` of the moment in its subprocess); the helper requires `HOME` only when it actually needs it, so it runs in an environment without `HOME` when an absolute directory is given explicitly. Model configuration still uses the current agent's `models.json`.
 
 ## [0.3.3] - 2026-11-25
 

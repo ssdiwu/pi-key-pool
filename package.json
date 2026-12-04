@@ -1,6 +1,6 @@
 {
   "name": "pi-key-pool",
-  "version": "0.3.3",
+  "version": "0.4.0",
   "description": "Pi extension — API key pool with session-based rotation, cooldown recovery, smart retry, and auto provider detection",
   "type": "module",
   "main": "extensions/index.ts",
