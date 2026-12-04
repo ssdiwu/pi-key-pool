@@ -11,9 +11,8 @@
 // 跑：bun tests/no-leak-to-llm.test.ts
 
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 
-const indexFile = join(import.meta.dir, '..', 'extensions', 'index.ts');
+const indexFile = new URL('../extensions/index.ts', import.meta.url);
 const src = readFileSync(indexFile, 'utf-8');
 
 let pass = 0, fail = 0;

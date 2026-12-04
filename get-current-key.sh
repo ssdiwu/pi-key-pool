@@ -1,11 +1,27 @@
 #!/bin/bash
-# 读取 ~/.pi/agent/key-pool/ 状态，输出当前 session 应使用的 API key。
+# 读取当前 Key 池状态，输出当前 session 应使用的 API key。
 # 优先使用 PI_KEY_POOL_SESSION_ID，fallback 到 .current-session。
 # 按 PI_KEY_POOL_PROVIDER 过滤（未设置时取 keys.json 第一个非空 provider）。
 
 set -euo pipefail
 
-AGENT_DIR="${PI_KEY_POOL_DIR:-$HOME/.pi/agent/key-pool}"
+expand_tilde() {
+  case "$1" in
+    '~') printf '%s' "${HOME:?HOME is not set; cannot expand ~}" ;;
+    '~/'*) printf '%s/%s' "${HOME:?HOME is not set; cannot expand ~}" "${1#*/}" ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
+# PI_KEY_POOL_DIR 优先（约定为绝对路径或 ~/ 前缀，与扩展一致）；否则用当前 agent 目录。
+AGENT_DIR="$(expand_tilde "${PI_KEY_POOL_DIR:-}")"
+if [ -z "$AGENT_DIR" ]; then
+  PI_AGENT_DIR="$(expand_tilde "${PI_CODING_AGENT_DIR:-}")"
+  if [ -z "$PI_AGENT_DIR" ]; then
+    : "${HOME:?HOME is not set; set PI_CODING_AGENT_DIR or PI_KEY_POOL_DIR}"
+    PI_AGENT_DIR="$HOME/.pi/agent"
+  fi
+  AGENT_DIR="$PI_AGENT_DIR/key-pool"
+fi
 export KEYS_FILE="${AGENT_DIR}/keys.json"
 export STATE_FILE="${AGENT_DIR}/.key-state"
 export SESSION_FILE="${AGENT_DIR}/.current-session"

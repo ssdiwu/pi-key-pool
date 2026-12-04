@@ -8,7 +8,7 @@
 
 ## 运行时文件
 
-扩展加载后会在 `~/.pi/agent/key-pool/` 下维护：
+扩展在当前 Pi agent 目录的 `key-pool/` 子目录（默认 `~/.pi/agent/key-pool/`）下维护以下文件。设置 `PI_KEY_POOL_DIR` 可覆盖池目录。
 
 - `keys.json`：用户配置的 Key 池。
 - `pool-config.json`：冷却、重试和调试配置。

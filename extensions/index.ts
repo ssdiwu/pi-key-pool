@@ -21,22 +21,21 @@ import {
 	unlinkSync,
 	writeFileSync,
 } from "node:fs";
-import { homedir } from "node:os";
+import { getAgentDir } from "@earendil-works/pi-coding-agent";
+import { resolvePoolPaths } from "./paths.ts";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
-// ── 路径常量 ────────────────────────────────────────────────
+// ── 路径 ──────────────────────────────────────────────────
+// 每次现算：pi 在模块加载后才会应用 --agent-dir（写 PI_CODING_AGENT_DIR），
+// 顶层缓存 getAgentDir() 会让带 --agent-dir 的会话退回 ~/.pi/agent。
 
-const HOME = process.env.HOME || homedir();
-const AGENT_DIR = join(HOME, ".pi", "agent", "key-pool");
-const KEYS_FILE = join(AGENT_DIR, "keys.json");
-const STATE_FILE = join(AGENT_DIR, ".key-state");
-const LOCK_DIR = join(AGENT_DIR, ".key-state.lock");
-const CONFIG_FILE = join(AGENT_DIR, "pool-config.json");
-const SESSION_FILE = join(AGENT_DIR, ".current-session");
-const SCRIPT_FILE = join(AGENT_DIR, "get-current-key.sh");
-const MODELS_FILE = join(HOME, ".pi", "agent", "models.json");
+const poolPaths = () =>
+	resolvePoolPaths({
+		agentDir: getAgentDir(),
+		keyPoolDir: process.env.PI_KEY_POOL_DIR,
+	});
 
 // ── 类型定义 ─────────────────────────────────────────────────
 
@@ -105,13 +104,29 @@ const DEFAULT_CONFIG: PoolConfig = {
 // ── Shell 脚本（安装时部署到运行目录）─────────────────────────
 
 const GET_CURRENT_KEY_SCRIPT = `#!/bin/bash
-# 读取 ~/.pi/agent/key-pool/ 状态，输出当前 session 应使用的 API key。
+# 读取当前 Key 池状态，输出当前 session 应使用的 API key。
 # 优先使用 PI_KEY_POOL_SESSION_ID，fallback 到 .current-session。
 # 按 PI_KEY_POOL_PROVIDER 过滤（未设置时取 keys.json 第一个非空 provider）。
 
 set -euo pipefail
 
-AGENT_DIR="\${PI_KEY_POOL_DIR:-$HOME/.pi/agent/key-pool}"
+expand_tilde() {
+  case "$1" in
+    '~') printf '%s' "\${HOME:?HOME is not set; cannot expand ~}" ;;
+    '~/'*) printf '%s/%s' "\${HOME:?HOME is not set; cannot expand ~}" "\${1#*/}" ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
+# PI_KEY_POOL_DIR 优先（约定为绝对路径或 ~/ 前缀，与扩展一致）；否则用当前 agent 目录。
+AGENT_DIR="$(expand_tilde "\${PI_KEY_POOL_DIR:-}")"
+if [ -z "$AGENT_DIR" ]; then
+  PI_AGENT_DIR="$(expand_tilde "\${PI_CODING_AGENT_DIR:-}")"
+  if [ -z "$PI_AGENT_DIR" ]; then
+    : "\${HOME:?HOME is not set; set PI_CODING_AGENT_DIR or PI_KEY_POOL_DIR}"
+    PI_AGENT_DIR="$HOME/.pi/agent"
+  fi
+  AGENT_DIR="$PI_AGENT_DIR/key-pool"
+fi
 export KEYS_FILE="\${AGENT_DIR}/keys.json"
 export STATE_FILE="\${AGENT_DIR}/.key-state"
 export SESSION_FILE="\${AGENT_DIR}/.current-session"
@@ -297,13 +312,13 @@ function withStateLock<T>(fn: () => T): T {
 	let acquired = false;
 	while (!acquired) {
 		try {
-			mkdirSync(LOCK_DIR);
-			writeFileSync(join(LOCK_DIR, "owner"), `${process.pid}:${Date.now()}`, "utf-8");
+			mkdirSync(poolPaths().lockDir);
+			writeFileSync(join(poolPaths().lockDir, "owner"), `${process.pid}:${Date.now()}`, "utf-8");
 			acquired = true;
 		} catch (error: any) {
 			if (error?.code !== "EEXIST") throw error;
 			try {
-				if (Date.now() - statSync(LOCK_DIR).mtimeMs > 10_000) rmSync(LOCK_DIR, { recursive: true, force: true });
+				if (Date.now() - statSync(poolPaths().lockDir).mtimeMs > 10_000) rmSync(poolPaths().lockDir, { recursive: true, force: true });
 			} catch { /* ignore stale-lock cleanup errors */ }
 			if (Date.now() - startedAt > 5_000) throw new Error("key-pool: timed out waiting for state lock");
 			sleepSync(25);
@@ -313,7 +328,7 @@ function withStateLock<T>(fn: () => T): T {
 	try {
 		return fn();
 	} finally {
-		rmSync(LOCK_DIR, { recursive: true, force: true });
+		rmSync(poolPaths().lockDir, { recursive: true, force: true });
 	}
 }
 
@@ -321,21 +336,21 @@ function withStateLock<T>(fn: () => T): T {
 
 function loadConfig(): PoolConfig {
 	try {
-		if (!existsSync(CONFIG_FILE)) return DEFAULT_CONFIG;
-		const raw = readFileSync(CONFIG_FILE, "utf-8").trim();
+		if (!existsSync(poolPaths().configFile)) return DEFAULT_CONFIG;
+		const raw = readFileSync(poolPaths().configFile, "utf-8").trim();
 		return raw ? normalizeConfig(JSON.parse(raw)) : DEFAULT_CONFIG;
 	} catch { return DEFAULT_CONFIG; }
 }
 
 function writeConfig(config: PoolConfig): void {
-	writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2), { encoding: "utf-8", mode: 0o600 });
-	secureFile(CONFIG_FILE, 0o600);
+	writeFileSync(poolPaths().configFile, JSON.stringify(config, null, 2), { encoding: "utf-8", mode: 0o600 });
+	secureFile(poolPaths().configFile, 0o600);
 }
 
 function migrateConfig(): void {
 	try {
-		if (!existsSync(CONFIG_FILE)) return;
-		const raw = readFileSync(CONFIG_FILE, "utf-8").trim();
+		if (!existsSync(poolPaths().configFile)) return;
+		const raw = readFileSync(poolPaths().configFile, "utf-8").trim();
 		if (!raw) return;
 		const existing = JSON.parse(raw);
 		const normalized = normalizeConfig(existing);
@@ -349,8 +364,8 @@ function freshState(): KeyState {
 
 function loadStateUnlocked(): KeyState {
 	try {
-		if (!existsSync(STATE_FILE)) return freshState();
-		const raw = readFileSync(STATE_FILE, "utf-8").trim();
+		if (!existsSync(poolPaths().stateFile)) return freshState();
+		const raw = readFileSync(poolPaths().stateFile, "utf-8").trim();
 		if (!raw) return freshState();
 		const parsed = JSON.parse(raw);
 		if (!parsed.assignments && typeof parsed.index === "number") {
@@ -361,10 +376,10 @@ function loadStateUnlocked(): KeyState {
 }
 
 function saveStateUnlocked(state: KeyState): void {
-	const tmp = `${STATE_FILE}.${process.pid}.${Date.now()}.tmp`;
+	const tmp = `${poolPaths().stateFile}.${process.pid}.${Date.now()}.tmp`;
 	writeFileSync(tmp, JSON.stringify(state), { encoding: "utf-8", mode: 0o600 });
-	renameSync(tmp, STATE_FILE);
-	secureFile(STATE_FILE, 0o600);
+	renameSync(tmp, poolPaths().stateFile);
+	secureFile(poolPaths().stateFile, 0o600);
 }
 
 function loadState(): KeyState {
@@ -382,8 +397,8 @@ function updateState<T>(mutator: (state: KeyState) => T): T {
 
 function readKeys(): KeyEntry[] {
 	try {
-		if (!existsSync(KEYS_FILE)) return [];
-		const raw = readFileSync(KEYS_FILE, "utf-8").trim();
+		if (!existsSync(poolPaths().keysFile)) return [];
+		const raw = readFileSync(poolPaths().keysFile, "utf-8").trim();
 		if (!raw) return [];
 		const parsed = JSON.parse(raw);
 		const arr = Array.isArray(parsed) ? parsed : parsed.keys ?? [];
@@ -420,19 +435,19 @@ function groupKeysByProvider(keys: KeyEntry[]): Record<string, Array<{ entry: Ke
 }
 
 function writeSessionId(sessionId: string): void {
-	writeFileSync(SESSION_FILE, sessionId, { encoding: "utf-8", mode: 0o600 });
-	secureFile(SESSION_FILE, 0o600);
+	writeFileSync(poolPaths().sessionFile, sessionId, { encoding: "utf-8", mode: 0o600 });
+	secureFile(poolPaths().sessionFile, 0o600);
 }
 
 function removeSessionFile(sessionId: string): void {
 	try {
-		if (existsSync(SESSION_FILE) && readFileSync(SESSION_FILE, "utf-8").trim() === sessionId) unlinkSync(SESSION_FILE);
+		if (existsSync(poolPaths().sessionFile) && readFileSync(poolPaths().sessionFile, "utf-8").trim() === sessionId) unlinkSync(poolPaths().sessionFile);
 	} catch { /* ignore */ }
 }
 
 function deployGetCurrentKeyScript(): void {
-	writeFileSync(SCRIPT_FILE, GET_CURRENT_KEY_SCRIPT, { encoding: "utf-8", mode: 0o700 });
-	secureFile(SCRIPT_FILE, 0o700);
+	writeFileSync(poolPaths().scriptFile, GET_CURRENT_KEY_SCRIPT, { encoding: "utf-8", mode: 0o700 });
+	secureFile(poolPaths().scriptFile, 0o700);
 }
 
 // ── 错误分类 ─────────────────────────────────────────────────
@@ -657,35 +672,35 @@ function autoConfigureModelsJson(): void {
 		if (providers.size === 0) return;
 
 		let models: Record<string, any> = {};
-		if (existsSync(MODELS_FILE)) {
+		if (existsSync(poolPaths().modelsFile)) {
 			try {
-				models = JSON.parse(readFileSync(MODELS_FILE, "utf-8"));
+				models = JSON.parse(readFileSync(poolPaths().modelsFile, "utf-8"));
 			} catch {
 				return;
 			}
-			const backup = `${MODELS_FILE}.bak-key-pool`;
-			if (!existsSync(backup)) copyFileSync(MODELS_FILE, backup);
+			const backup = `${poolPaths().modelsFile}.bak-key-pool`;
+			if (!existsSync(backup)) copyFileSync(poolPaths().modelsFile, backup);
 		}
 
 		if (!models.providers || typeof models.providers !== "object") models.providers = {};
 		for (const provider of providers) {
 			models.providers[provider] ??= {};
-			models.providers[provider].apiKey = `!bash ${shellQuote(SCRIPT_FILE)}`;
+			models.providers[provider].apiKey = `!bash ${shellQuote(poolPaths().scriptFile)}`;
 		}
-		writeFileSync(MODELS_FILE, JSON.stringify(models, null, 2), { encoding: "utf-8", mode: 0o600 });
-		secureFile(MODELS_FILE, 0o600);
+		writeFileSync(poolPaths().modelsFile, JSON.stringify(models, null, 2), { encoding: "utf-8", mode: 0o600 });
+		secureFile(poolPaths().modelsFile, 0o600);
 	} catch { /* 不阻塞加载 */ }
 }
 
 // ── Extension 入口 ─────────────────────────────────────────────
 
 export default function (pi: ExtensionAPI) {
-	if (!existsSync(AGENT_DIR)) mkdirSync(AGENT_DIR, { recursive: true });
-	if (!existsSync(KEYS_FILE) || readFileSync(KEYS_FILE, "utf-8").trim() === "") {
-		writeFileSync(KEYS_FILE, JSON.stringify({ keys: [{ key: "", provider: "", label: "key-1" }] }, null, 2), { encoding: "utf-8", mode: 0o600 });
+	if (!existsSync(poolPaths().agentDir)) mkdirSync(poolPaths().agentDir, { recursive: true });
+	if (!existsSync(poolPaths().keysFile) || readFileSync(poolPaths().keysFile, "utf-8").trim() === "") {
+		writeFileSync(poolPaths().keysFile, JSON.stringify({ keys: [{ key: "", provider: "", label: "key-1" }] }, null, 2), { encoding: "utf-8", mode: 0o600 });
 	}
-	if (!existsSync(CONFIG_FILE)) writeConfig(DEFAULT_CONFIG);
-	secureFile(KEYS_FILE, 0o600);
+	if (!existsSync(poolPaths().configFile)) writeConfig(DEFAULT_CONFIG);
+	secureFile(poolPaths().keysFile, 0o600);
 	migrateConfig();
 	deployGetCurrentKeyScript();
 	autoConfigureModelsJson();

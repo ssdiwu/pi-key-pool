@@ -45,6 +45,8 @@ Then configure your keys (see [Setup](#setup)).
 
 ### 1. Create key pool
 
+The examples below use the default agent directory. With `--agent-dir` or `PI_CODING_AGENT_DIR`, Pi reads `models.json` from that directory and the pool uses its `key-pool/` subdirectory. Set `PI_KEY_POOL_DIR` to use a different pool, including an existing one (`~/` is expanded). Use an absolute path: a relative path is resolved against the calling shell's `PWD` when the helper script runs, which can point at a different pool. When running the helper outside Pi, set the same environment variables.
+
 Edit `~/.pi/agent/key-pool/keys.json`:
 
 ```json

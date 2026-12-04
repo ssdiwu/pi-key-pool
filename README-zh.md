@@ -45,6 +45,8 @@ pi install git:github.com/ssdiwu/pi-key-pool
 
 ### 1. 创建 Key 池
 
+以下示例使用默认 agent 目录。指定 `--agent-dir` 或 `PI_CODING_AGENT_DIR` 后，Pi 从该目录读取 `models.json`，密钥池使用其 `key-pool/` 子目录。可用 `PI_KEY_POOL_DIR` 指向其他池，包括已有池；请用绝对路径或以 `~/` 开头（相对路径在取钥脚本的子进程里会按当时的 `PWD` 解析，可能指向另一目录）。在 Pi 外单独运行取钥脚本时，请设置相同的目录环境变量。
+
 编辑 `~/.pi/agent/key-pool/keys.json`：
 
 ```json
